@@ -164,10 +164,10 @@ if [ "$NEED_XCRYPT" = 1 ]; then
   )
 fi
 
-# screen calls strlcpy and strlcat, which glibc only has since 2.38.
+# screen calls strlcpy, strlcat and explicit_bzero, which glibc 2.17 lacks.
 SCREEN_CFLAGS="-Os"
 if [ "$OS" = Linux ] && [ "$STATIC" = 0 ]; then
-  cat >"$PREFIX/include/strl.h" <<'EOT'
+  cat >"$PREFIX/include/compat.h" <<'EOT'
 static inline __SIZE_TYPE__ strlcpy(char *dst, const char *src, __SIZE_TYPE__ size) {
   __SIZE_TYPE__ len = __builtin_strlen(src);
   if (size) {
@@ -183,8 +183,12 @@ static inline __SIZE_TYPE__ strlcat(char *dst, const char *src, __SIZE_TYPE__ si
     len++;
   return len == size ? len + __builtin_strlen(src) : len + strlcpy(dst + len, src, size - len);
 }
+static inline void explicit_bzero(void *s, __SIZE_TYPE__ n) {
+  __builtin_memset(s, 0, n);
+  __asm__ __volatile__("" : : "r"(s) : "memory"); /* keeps the memset */
+}
 EOT
-  SCREEN_CFLAGS="$SCREEN_CFLAGS -include $PREFIX/include/strl.h"
+  SCREEN_CFLAGS="$SCREEN_CFLAGS -include $PREFIX/include/compat.h"
 fi
 
 echo ">>> screen"
