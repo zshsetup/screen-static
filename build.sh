@@ -164,6 +164,33 @@ if [ "$NEED_XCRYPT" = 1 ]; then
   )
 fi
 
+# screen calls strlcpy, strlcat and explicit_bzero, which glibc 2.17 lacks.
+SCREEN_CFLAGS="-Os"
+if [ "$OS" = Linux ] && [ "$STATIC" = 0 ]; then
+  cat >"$PREFIX/include/compat.h" <<'EOT'
+static inline __SIZE_TYPE__ strlcpy(char *dst, const char *src, __SIZE_TYPE__ size) {
+  __SIZE_TYPE__ len = __builtin_strlen(src);
+  if (size) {
+    __SIZE_TYPE__ n = len < size ? len : size - 1;
+    __builtin_memcpy(dst, src, n);
+    dst[n] = '\0';
+  }
+  return len;
+}
+static inline __SIZE_TYPE__ strlcat(char *dst, const char *src, __SIZE_TYPE__ size) {
+  __SIZE_TYPE__ len = 0;
+  while (len < size && dst[len])
+    len++;
+  return len == size ? len + __builtin_strlen(src) : len + strlcpy(dst + len, src, size - len);
+}
+static inline void explicit_bzero(void *s, __SIZE_TYPE__ n) {
+  __builtin_memset(s, 0, n);
+  __asm__ __volatile__("" : : "r"(s) : "memory"); /* keeps the memset */
+}
+EOT
+  SCREEN_CFLAGS="$SCREEN_CFLAGS -include $PREFIX/include/compat.h"
+fi
+
 echo ">>> screen"
 (
   cd screen/src
@@ -177,7 +204,7 @@ echo ">>> screen"
   ./configure \
     --prefix=/usr/local \
     "$PAM" --disable-utmp --enable-telnet \
-    CFLAGS="-Os" CPPFLAGS="-I$PREFIX/include" LDFLAGS="$LDFLAGS" LIBS="$SCREEN_LIBS"
+    CFLAGS="$SCREEN_CFLAGS" CPPFLAGS="-I$PREFIX/include" LDFLAGS="$LDFLAGS" LIBS="$SCREEN_LIBS"
   # pins the build date to the vendored commit for reproducible builds.
   SOURCE_DATE_EPOCH="$(git -C "$ROOT_DIR/vendor/screen" log -1 --format=%ct)" "$MAKE" -j"$JOBS" screen
   rm -rf "$DIST"
