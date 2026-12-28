@@ -71,7 +71,7 @@ if [ "$OS" != Linux ] && [ "$STATIC" = 1 ]; then
 fi
 
 MAKE="${MAKE:-$(command -v gmake || command -v make)}"
-"$MAKE" --version 2>/dev/null | grep -q 'GNU Make' || {
+grep -q 'GNU Make' < <("$MAKE" --version 2>/dev/null) || {
   echo "GNU make required" >&2
   exit 1
 }
@@ -208,7 +208,7 @@ echo ">>> done: $SCREEN_BIN"
 if [ "$OS" = Linux ]; then
   if [ "$STATIC" = 1 ]; then
     # static musl libc embeds the loader path as a string, so check for an interpreter header.
-    if readelf -l "$SCREEN_BIN" | grep -q INTERP; then
+    if grep -q INTERP < <(readelf -l "$SCREEN_BIN"); then
       echo "WARNING: screen references a dynamic loader, not fully static" >&2
     else
       echo "fully static"
