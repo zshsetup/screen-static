@@ -43,14 +43,14 @@ fail() {
 # polls `screen -ls` for session NAME for up to 10 seconds.
 wait_listed() {
   for _ in $(seq 50); do
-    { "$SCREEN" -ls 2>/dev/null || true; } | grep -q "$1" && return 0
+    grep -q "$1" < <({ "$SCREEN" -ls 2>/dev/null || true; }) && return 0
     sleep 0.2
   done
   return 1
 }
 
 version="$("$SCREEN" --version)"
-echo "$version" | grep -q '^Screen version ' || fail "screen --version"
+grep -q '^Screen version ' <<<"$version" || fail "screen --version"
 pass "$version"
 
 # drives a detached session through -X commands.
@@ -65,7 +65,7 @@ for _ in $(seq 50); do
 done
 grep -q hello-42 "$TMP/smoke.txt" || fail "command output missing from hardcopy"
 "$SCREEN" -S smoke -X screen -t second
-"$SCREEN" -S smoke -Q title | grep -q second || fail "second window"
+grep -q second < <("$SCREEN" -S smoke -Q title) || fail "second window"
 "$SCREEN" -S smoke -X quit
 pass "detached session, stuff, hardcopy, windows, quit"
 
